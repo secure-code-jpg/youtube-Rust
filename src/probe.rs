@@ -64,7 +64,7 @@ pub fn run(input: Input, speed: f64, seek: Duration) -> Result<()> {
     let mut steady_start = None;
     let mut previous_pts = None;
     let mut frames = 0;
-    let mut max_lag = Duration::ZERO;
+    let mut worst_skew = Duration::ZERO;
     let mut signal = Vec::new();
     loop {
         if let PlayerState::Error(error) = player.state() {
@@ -75,16 +75,19 @@ pub fn run(input: Input, speed: f64, seek: Duration) -> Result<()> {
         }
         let samples = sink.pull(CHUNK_FRAMES);
         let clock = player.position();
+        // Keep draining frames during warm-up, just as the window renderer does.
+        // Otherwise the bounded video queue can stall the demuxer before measurement.
+        let frame = player.current_frame();
         if clock >= seek + Duration::from_secs_f64(speed * 0.25)
-            && let Some(frame) = player.current_frame()
+            && let Some(frame) = frame
             && frame.pts() >= seek
         {
             let (time, media_time) = *steady_start.get_or_insert_with(|| (Instant::now(), clock));
             let pts = frame.pts();
+            worst_skew = worst_skew.max(clock.abs_diff(pts));
             if previous_pts != Some(pts) {
                 previous_pts = Some(pts);
                 frames += 1;
-                max_lag = max_lag.max(clock.saturating_sub(pts));
             }
             signal.extend(samples);
             if time.elapsed() >= Duration::from_secs(1) {
@@ -102,9 +105,9 @@ pub fn run(input: Input, speed: f64, seek: Duration) -> Result<()> {
                 let (width, height) = player.video_size().ok_or("Video size is unavailable")?;
                 let stats = player.stats();
                 println!(
-                    "source={width}x{height} seek={:.3}s rate={ratio:.2}x frames={frames} max_frame_clock_lag_ms={:.1} dropped={} audio_rms={audio_rms:.4} estimated_tone_hz={tone_hz:.1} decoder={}",
+                    "source={width}x{height} seek={:.3}s rate={ratio:.2}x frames={frames} max_frame_clock_skew_ms={:.1} dropped={} audio_rms={audio_rms:.4} estimated_tone_hz={tone_hz:.1} decoder={}",
                     seek.as_secs_f64(),
-                    max_lag.as_secs_f64() * 1000.0,
+                    worst_skew.as_secs_f64() * 1000.0,
                     stats.frames_dropped,
                     stats.video_backend.unwrap_or("unknown")
                 );
@@ -112,6 +115,11 @@ pub fn run(input: Input, speed: f64, seek: Duration) -> Result<()> {
                     return Err(
                         "Playback probe did not sustain the requested rate with video and sound"
                             .into(),
+                    );
+                }
+                if worst_skew > Duration::from_millis(100) {
+                    return Err(
+                        "Playback probe exceeded the 100 ms frame-to-audio clock target".into(),
                     );
                 }
                 return Ok(());
