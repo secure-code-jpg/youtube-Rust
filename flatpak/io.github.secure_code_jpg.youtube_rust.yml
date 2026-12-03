@@ -1,0 +1,34 @@
+app-id: io.github.secure_code_jpg.youtube_rust
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: focus-tube
+finish-args:
+  - --socket=wayland
+  - --share=network
+  - --socket=pulseaudio
+  - --device=dri
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/focus-tube/cargo
+modules:
+  - name: focus-tube
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --offline
+      - install -Dm755 target/release/focus-tube /app/bin/focus-tube
+      - install -Dm644 flatpak/io.github.secure_code_jpg.youtube_rust.desktop /app/share/applications/io.github.secure_code_jpg.youtube_rust.desktop
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - .git
+          - target
+          - fixtures
+          - build-flatpak
+          - repo-flatpak
+          - .flatpak-builder
+      - cargo-sources.json

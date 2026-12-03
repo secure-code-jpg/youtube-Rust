@@ -1,0 +1,15 @@
+[package]
+name = "focus-tube"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+
+[dependencies]
+alhazen-core = { version = "0.7.3", default-features = false, features = ["native", "native-aac", "audio-output", "vaapi", "nvdec"] }
+cpal = { version = "0.18.2", default-features = false, features = ["pulseaudio"] }
+iced = { version = "0.14.0", default-features = false, features = ["wayland", "wgpu", "image", "tokio"] }
+libc = "0.2"
+prost = "0.14.6"
+
+[profile.dev.package."*"]
+opt-level = 2
